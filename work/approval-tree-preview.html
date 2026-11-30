@@ -1,0 +1,106 @@
+<section id="approval-tree-preview">
+  <h2>Approval decision tree</h2>
+  <p class="text-small text-muted">Early approval preset · Teal marks the applicant’s path</p>
+  <div class="tree-root">
+    <svg class="tree-lines" aria-hidden="true"></svg>
+    <div class="tree-target on-route">
+      <button class="btn" type="button" data-tooltip="Applicant’s projected debt-to-income: 27.30% · This node was reached." aria-pressed="false">Projected debt-to-income ≤ 30.01%?</button>
+    </div>
+    <div class="tree-children">
+      <div class="tree-branch on-route">
+        <span class="tree-edge">Yes</span>
+        <div class="tree-target on-route">
+          <button class="btn" type="button" data-tooltip="Applicant’s missed payments: 1 in the last 12 months · This node was reached." aria-pressed="false">At most one missed payment?</button>
+        </div>
+        <div class="tree-children">
+          <div class="tree-branch on-route">
+            <span class="tree-edge">Yes</span>
+            <div class="tree-target on-route"><button class="btn" type="button" data-tooltip="Applicant’s outcome: Approved · This leaf was reached." aria-pressed="false">Approved</button></div>
+          </div>
+          <div class="tree-branch">
+            <span class="tree-edge">No</span>
+            <div class="tree-target"><button class="btn" type="button" data-tooltip="Alternate outcome: Denied · This leaf was not reached." aria-pressed="false">Denied</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="tree-branch">
+        <span class="tree-edge">No</span>
+        <div class="tree-target">
+          <button class="btn" type="button" data-tooltip="Applicant’s projected debt-to-income: 27.30% · This alternate question was not reached." aria-pressed="false">Projected debt-to-income ≤ 39.80%?</button>
+        </div>
+        <div class="tree-children">
+          <div class="tree-branch">
+            <span class="tree-edge">Yes</span>
+            <div class="tree-target"><button class="btn" type="button" data-tooltip="Applicant’s savings coverage: 0 months · This alternate question was not reached." aria-pressed="false">Check savings coverage</button></div>
+          </div>
+          <div class="tree-branch">
+            <span class="tree-edge">No</span>
+            <div class="tree-target"><button class="btn" type="button" data-tooltip="Alternate outcome: Denied · This leaf was not reached." aria-pressed="false">Denied</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="tree-readout" aria-live="polite">Select a node to pin its applicant detail.</p>
+</section>
+<style>
+  #approval-tree-preview .tree-root { position:relative; isolation:isolate; margin-top:calc(var(--font-size-base) * 1.1); text-align:center; }
+  #approval-tree-preview .tree-lines { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:-1; }
+  #approval-tree-preview .tree-children { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:calc(var(--font-size-base) * .65); margin-top:calc(var(--font-size-base) * 2.2); }
+  #approval-tree-preview .tree-lines path { fill:none; stroke:var(--muted-foreground); stroke-width:1.25; }
+  #approval-tree-preview .tree-lines .active-edge { stroke:var(--viz-series-1); stroke-width:3; }
+  #approval-tree-preview .tree-edge { display:block; margin-bottom:calc(var(--font-size-base) * .4); color:var(--muted-foreground); }
+  #approval-tree-preview .tree-target { position:relative; display:inline-grid; max-width:100%; vertical-align:top; isolation:isolate; }
+  #approval-tree-preview .tree-target::before { position:absolute; inset:0; border-radius:.5rem; content:""; pointer-events:none; }
+  #approval-tree-preview .tree-target.on-route::before { outline:2px solid var(--viz-series-1); }
+  #approval-tree-preview .tree-target:hover::before, #approval-tree-preview .tree-target:focus-within::before, #approval-tree-preview .tree-target:has([aria-pressed="true"])::before {
+    box-shadow: 0 0 14px 3px color-mix(in srgb, var(--viz-series-1) 60%, transparent);
+    background: color-mix(in srgb, var(--viz-series-1) 25%, transparent);
+  }
+  #approval-tree-preview .tree-target:hover::before { z-index:1; }
+  #approval-tree-preview .tree-readout { margin-top:calc(var(--font-size-base) * 1); min-height:2.5em; }
+  @media (max-width:440px) {
+    #approval-tree-preview .tree-children .tree-children { grid-template-columns:1fr; }
+    #approval-tree-preview .tree-children .tree-children > .tree-branch + .tree-branch { margin-top:calc(var(--font-size-base) * .8); }
+  }
+</style>
+<script>
+(() => {
+  const root = document.getElementById("approval-tree-preview");
+  const buttons = Array.from(root.querySelectorAll("button[data-tooltip]"));
+  const readout = root.querySelector(".tree-readout");
+  const tree = root.querySelector(".tree-root");
+  const lines = root.querySelector(".tree-lines");
+  function drawBranches() {
+    const origin = tree.getBoundingClientRect();
+    lines.replaceChildren();
+    for (const children of tree.querySelectorAll(".tree-children")) {
+      const parent = children.previousElementSibling.getBoundingClientRect();
+      const fromX = parent.left + parent.width / 2 - origin.left;
+      const fromY = parent.bottom - origin.top;
+      for (const branch of children.children) {
+        const label = branch.firstElementChild.getBoundingClientRect();
+        const toX = label.left + label.width / 2 - origin.left;
+        const toY = label.top - origin.top - 3;
+        const bend = fromY + 15;
+        const stacked = children.children.length > 1 && branch !== children.firstElementChild
+          && branch.offsetTop > children.firstElementChild.offsetTop + 10;
+        const d = stacked
+          ? `M${fromX} ${fromY} V${bend} H${label.left - origin.left + 3} V${toY} H${toX}`
+          : `M${fromX} ${fromY} V${bend} H${toX} V${toY}`;
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", d);
+        if (branch.classList.contains("on-route")) path.setAttribute("class", "active-edge");
+        lines.append(path);
+      }
+    }
+  }
+  new ResizeObserver(drawBranches).observe(tree);
+  drawBranches();
+  buttons.forEach(button => button.addEventListener("click", () => {
+    const selected = button.getAttribute("aria-pressed") !== "true";
+    buttons.forEach(node => node.setAttribute("aria-pressed", String(selected && node === button)));
+    readout.textContent = selected ? button.dataset.tooltip : "Select a node to pin its applicant detail.";
+  }));
+})();
+</script>

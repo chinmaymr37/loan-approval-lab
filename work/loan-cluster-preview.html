@@ -1,0 +1,102 @@
+<section id="loan-cluster-preview">
+  <h2>Applicant cluster map</h2>
+  <p class="text-small text-muted">12-month credit history preset · 2D projection of three model inputs</p>
+  <svg class="cluster-map" role="img" aria-label="Applicant and three K-means groups"></svg>
+  <div class="viz-row cluster-legend" aria-label="Cluster legend"></div>
+  <p class="text-small text-muted">Dots are sample applicants · Diamonds are centroids</p>
+  <p class="cluster-result"></p>
+</section>
+<style>
+  #loan-cluster-preview .cluster-map{display:block;width:100%;height:360px;margin-top:calc(var(--font-size-base) * .75);color:var(--foreground)}
+  #loan-cluster-preview .cluster-legend{gap:calc(var(--font-size-base) * .7);margin-top:calc(var(--font-size-base) * .5)}
+  #loan-cluster-preview .cluster-result{margin-top:calc(var(--font-size-base) * .65)}
+  #loan-cluster-preview .swatch{display:inline-block;width:.75em;height:.75em;border-radius:50%;margin-right:.3em}
+</style>
+<script>
+(() => {
+  const data = {"groups":[[[-0.5267,1.1338],[-1.3034,0.8686],[-0.8404,0.7271],[1.0481,1.5224],[-1.2163,2.0125],[1.5657,2.3781],[-0.6235,3.4264],[-1.1602,0.6942],[0.064,-0.0803],[1.4284,1.422],[0.7851,0.4594],[-1.3455,2.3381],[-0.4363,1.1394],[-0.9799,0.3067],[-0.1046,0.1541],[-0.1092,1.6735],[-0.4466,2.1499],[-1.3201,0.1941],[1.0094,0.6956],[0.3618,1.6373],[0.0211,2.5881],[-0.4562,1.2686],[-2.3038,0.4933],[0.8085,0.4439],[0.7684,2.1286],[-1.9472,1.4104],[0.4302,0.386],[-1.5946,2.1052],[-0.4212,1.2189],[-1.6751,0.6438],[1.0939,1.8099],[-0.3845,0.9036]],[[0.0261,-1.069],[-1.0862,-0.5021],[-0.2475,-1.5601],[-1.4663,-0.1892],[0.1701,-1.9439],[-0.2633,-1.5093],[-1.8271,-0.5815],[-0.9109,-1.2734],[-0.7191,0.0177],[0.3778,-1.1021],[-0.4617,-0.7588],[-0.0207,-0.5359],[-0.1866,-0.0228],[-1.1988,-0.845],[-0.6872,-0.208],[-1.6511,0.0075],[-0.505,-1.3639],[-2.4474,-0.2954],[-0.3386,-0.9586],[-0.7439,-0.5413],[-1.2942,-0.7997],[-0.8037,-0.5395],[-0.6231,-0.4264],[0.4027,-1.1118],[-0.3225,-0.9902],[1.5799,-1.0893],[0.2795,0.2785],[0.8798,-0.9885],[1.3818,-0.3671],[-1.0998,-0.8331],[0.3706,-1.2063],[-0.5301,-0.2885]],[[-0.4972,0.9834],[1.0236,0.1265],[2.0622,-0.1118],[0.0385,-0.499],[0.284,0.5397],[-1.1337,0.1311],[0.8023,0.813],[-0.2905,1.0524],[0.0584,1.0059],[1.1035,0.2468],[-0.3267,0.6656],[0.3426,-0.243],[1.0101,1.0926],[-0.1415,0.2264],[0.5318,0.4901],[0.3821,0.7309],[0.5381,0.2049],[0.21,0.2805],[-0.8468,1.3382],[0.4799,0.1757],[1.6166,-0.3087],[-0.1622,-0.2638],[0.645,0.3412],[2.6691,-0.0295],[1.067,-0.4003],[1.7994,-0.2149],[0.081,0.148],[-0.7118,-0.2317],[-0.0547,0.2321],[0.0272,0.1924],[0.8055,0.0725],[1.7731,-0.0616]]],"centers":[[-0.4791,1.3595],[-0.3688,-0.8054],[0.6149,0.3179]],"names":["Lower debt pressure","Higher debt pressure","Moderate debt pressure"],"app":[-0.5678,-0.3193],"assigned":1,"distance":0.5838713424490256};
+  const root = document.getElementById("loan-cluster-preview");
+  const svg = root.querySelector(".cluster-map");
+  const colors = ["var(--viz-series-1)", "var(--viz-series-2)", "var(--viz-series-3)"];
+  const legend = root.querySelector(".cluster-legend");
+  data.names.forEach((name, i) => {
+    const label = document.createElement("span");
+    const swatch = document.createElement("span");
+    swatch.className = "swatch";
+    swatch.style.background = colors[i];
+    label.append(swatch, document.createTextNode(name));
+    legend.append(label);
+  });
+  const result = root.querySelector(".cluster-result");
+  result.textContent = "Assigned group: " + data.names[data.assigned] + " · Model-space distance: " + data.distance.toFixed(3) + " standardized units";
+  function draw() {
+    const width = svg.clientWidth;
+    if (!width) return;
+    svg.replaceChildren();
+    const points = [...data.groups.flat(), ...data.centers, data.app];
+    const limits = [0, 1].map(axis => {
+      const values = points.map(point => point[axis]);
+      return [Math.min(...values) - .3, Math.max(...values) + .3];
+    });
+    const plotRight = width - 132;
+    const scale = Math.min((plotRight - 52) / (limits[0][1] - limits[0][0]), 250 / (limits[1][1] - limits[1][0]));
+    const project = ([x, y]) => [
+      (40 + plotRight) / 2 + scale * (x - (limits[0][0] + limits[0][1]) / 2),
+      148 - scale * (y - (limits[1][0] + limits[1][1]) / 2),
+    ];
+    function add(tag, attrs, value) {
+      const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      Object.entries(attrs).forEach(([key, val]) => node.setAttribute(key, val));
+      if (value) node.textContent = value;
+      svg.append(node);
+      return node;
+    }
+    add("desc", {}, result.textContent + ". A solid leader points from the label below the plot to the applicant. A dashed line connects the applicant to the assigned centroid.");
+    add("path", {d: "M40 16 V278 H" + plotRight, fill: "none", stroke: "var(--border)"});
+    add("text", {x: plotRight, y: 301, "text-anchor": "end", fill: "var(--muted-foreground)"}, "PCA component 1");
+    add("text", {transform: "translate(16 148) rotate(-90)", "text-anchor": "middle", fill: "var(--muted-foreground)"}, "PCA component 2");
+    const [cx, cy] = project(data.centers[data.assigned]);
+    const defs = add("defs", {});
+    data.centers.forEach((point, i) => {
+      const [x, y] = project(point);
+      const id = "loan-cluster-halo-" + i;
+      const gradient = add("radialGradient", {id});
+      defs.append(gradient);
+      for (const [offset, opacity] of [["0%", .37], ["48%", .16], ["100%", 0]]) {
+        gradient.append(add("stop", {offset, "stop-color": colors[i], "stop-opacity": opacity}));
+      }
+      add("circle", {cx: x, cy: y, r: Math.min(58, width * .15), fill: "url(#" + id + ")", "pointer-events": "none"});
+    });
+    data.groups.forEach((group, i) => group.forEach(point => {
+      const [cx, cy] = project(point);
+      add("circle", {cx, cy, r: 4, fill: colors[i], opacity: .52});
+    }));
+    const [ax, ay] = project(data.app);
+    const labels = data.centers.map((point, i) => ({i, point: project(point)}))
+      .sort((a, b) => a.point[1] - b.point[1]);
+    let lastLabelY = 40;
+    for (const {i, point: [x, y]} of labels) {
+      const labelY = Math.max(y, lastLabelY + 34);
+      lastLabelY = labelY;
+      const textX = plotRight + 16;
+      add("path", {d: `M${x} ${y} H${plotRight - 9} L${plotRight + 8} ${labelY}`, fill: "none", stroke: colors[i], opacity: .67});
+      add("path", {d: `M${plotRight + 8} ${labelY - 4} l4 4 -4 4 -4 -4 Z`, fill: colors[i]});
+      const firstSpace = data.names[i].indexOf(" ");
+      add("text", {x: textX, y: labelY - 2, fill: "currentColor", class: "text-small", "font-weight": 500}, data.names[i].slice(0, firstSpace));
+      add("text", {x: textX, y: labelY + 12, fill: "currentColor", class: "text-small"}, data.names[i].slice(firstSpace + 1));
+    }
+    add("line", {x1: ax, y1: ay, x2: cx, y2: cy, stroke: "currentColor", "stroke-width": 2, "stroke-dasharray": "5 3"});
+    data.centers.forEach((point, i) => {
+      const [x, y] = project(point);
+      add("path", {d: `M${x} ${y-9} l9 9 -9 9 -9 -9 Z`, fill: colors[i], stroke: "currentColor"});
+    });
+    const labelX = Math.max(78, Math.min(ax - 45, width - 145));
+    add("path", {d: `M${ax} ${ay} L${labelX} 280 V325`, fill: "none", stroke: "var(--background)", "stroke-width": 4});
+    add("path", {d: `M${ax} ${ay} L${labelX} 280 V325`, fill: "none", stroke: "currentColor", "stroke-width": 1.5});
+    add("circle", {cx: ax, cy: ay, r: 7, fill: "var(--background)", stroke: "currentColor", "stroke-width": 3});
+    add("text", {x: labelX, y: 345, "text-anchor": "middle", fill: "currentColor", "font-weight": 500}, "Current applicant");
+  }
+  new ResizeObserver(draw).observe(svg);
+  draw();
+})();
+</script>
