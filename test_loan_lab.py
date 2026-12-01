@@ -292,6 +292,7 @@ class StreamlitTests(unittest.TestCase):
                 self.assertIn(f"Outcome {decision}. Reached.", rendered)
                 self.assertIn("Interactive approval tree", rendered)
                 self.assertTrue(rendered_map())
+                self.assertLess(rendered.index("Interactive approval tree"), rendered.index('class="cluster-map '))
                 assert_cluster_display()
 
         self.assertEqual(app.table[-2].value.to_numpy().sum(), 960)

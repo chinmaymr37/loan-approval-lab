@@ -115,14 +115,12 @@ def main() -> None:
             else:
                 show_result(models, assessment)
 
-    if assessment is not None:
-        show_cluster_map(models, assessment)
-
     st.header("Decision details", anchor="decision-details")
     if assessment is None:
         st.caption("Evaluate an application to see the fitted tree path.")
     else:
         show_decision_details(models, assessment)
+        show_cluster_map(models, assessment)
 
     with st.expander("Training and held-out evaluation"):
         approval, repayment = st.tabs(["Approval model", "Repayment risk"])
