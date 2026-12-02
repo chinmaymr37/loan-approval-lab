@@ -8,6 +8,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from advisor_view import show_advisor
 from approval_tree import approval_tiers, approval_tree_html
 from cluster_map import cluster_map_svg
 from loan_model import (
@@ -31,6 +32,19 @@ def get_models() -> Models:
 def load_demo(application: Application) -> None:
     st.session_state.update(asdict(application))
     st.session_state.pop("evaluated_application", None)
+    reset_advisor()
+
+
+def reset_advisor() -> None:
+    st.session_state.pop("advisor_open", None)
+    st.session_state.pop("advisor_search", None)
+    st.session_state.advisor_version = st.session_state.get("advisor_version", 0) + 1
+
+
+def load_scenario(application: Application) -> None:
+    st.session_state.update(asdict(application))
+    st.session_state.evaluated_application = application
+    reset_advisor()
 
 
 def format_condition(step: DecisionStep) -> tuple[str, str]:
@@ -115,6 +129,9 @@ def main() -> None:
             else:
                 show_result(models, assessment)
 
+    if assessment is not None and assessment.decision == "Denied":
+        show_advisor(models, application, assessment, load_scenario)
+
     st.header("Decision details", anchor="decision-details")
     if assessment is None:
         st.caption("Evaluate an application to see the fitted tree path.")
@@ -155,6 +172,7 @@ def show_application_form() -> None:
                 "Missed credit payments in the last 12 months", min_value=0, key="missed_payments"
             )
         if st.form_submit_button("Evaluate application", type="primary", width="stretch"):
+            reset_advisor()
             st.session_state.evaluated_application = Application(
                 income, existing_debt, principal, term, missed, savings, utilization, history,
             )

@@ -32,6 +32,16 @@ The loan-term pair uses a 50,000 monthly income, 10,000 existing monthly debt pa
 
 Use the same currency for all amounts. At a fixed 12% nominal annual rate compounded monthly, the equal payment for principal `P`, monthly rate `r = 0.01`, and term `n` is `P × r / (1 − (1 + r)^(-n))`. Total monthly debt is existing monthly debt payments plus the new payment. Divide total monthly debt by gross monthly income to get projected DTI. Divide liquid savings by total monthly debt to get months of savings coverage.
 
+## Paths to Approval
+
+Evaluate the **12-month term** preset, then select **Paths to Approval**. Choose which inputs can change and set the principal floor, maximum term, savings cap, and utilization floor. Enter a positive collateral value if available. LTV is principal divided by collateral value and is shown as unavailable if omitted. Collateral only affects advisor ranking. Income, existing debt payments, missed payments, and credit history stay fixed.
+
+Select **Find approval paths** to evaluate a grid of up to 7,290 combinations, including the original values and selected endpoints. Whole-month terms also include one month above the original when allowed. The existing feature calculations and fitted tree determine which candidates qualify. A grid with no approved candidate only rules out the checked combinations. **Load This Scenario** fills the normal form and immediately displays the full fitted-tree and cluster assessment.
+
+- **Bank-first** minimizes a penalty made up of simulated delinquency probability (50%), the reserve penalty `1 / (1 + months of coverage)` (30%), and the LTV penalty `LTV / (1 + LTV)` (20%). When collateral is omitted, the weights become 62.5% for probability and 37.5% for reserves.
+- **Customer-first** minimizes the average of four effort measures on a 0–1 scale. These are principal cut divided by original principal, extra months divided by new term, added savings divided by monthly income plus added savings, and utilization reduction divided by 100 percentage points (capped at 1). Locked inputs contribute zero.
+- **Balanced** rescales the bank penalty and customer effort independently to 0–1 over the approved grid and minimizes their Euclidean distance from `(0, 0)`. A score with no variation contributes zero. When a top choice was already shown by an earlier ranking, the advisor uses the next distinct option and identifies it in the comparison. The scores compare fictional scenarios within the chosen bounds.
+
 ## Fictional approval policy
 
 1. Deny above 40% projected DTI or with two or more missed credit payments in the past year.

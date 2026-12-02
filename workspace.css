@@ -76,7 +76,7 @@
     color: #fff;
 }
 
-:is(.st-key-sample-applications, .st-key-application-panel, .st-key-results-panel, .st-key-path-panel, .st-key-cluster-map-panel) {
+:is(.st-key-sample-applications, .st-key-application-panel, .st-key-results-panel, .st-key-path-panel, .st-key-cluster-map-panel, .st-key-paths-to-approval) {
     background: var(--lab-surface);
     border: 1px solid var(--lab-line);
     border-radius: 1rem;
@@ -391,6 +391,11 @@
         --notice-background: var(--lab-approval-bg);
     }
 
+    .st-key-paths-to-approval [class*="st-key-advisor-card-"] [data-testid="stAlert"] {
+        --notice-color: var(--lab-approval);
+        --notice-background: var(--lab-approval-bg);
+    }
+
     .st-key-decision-denied [data-testid="stAlert"] {
         --notice-color: var(--lab-denial);
         --notice-background: var(--lab-denial-bg);
@@ -415,13 +420,19 @@
         color: var(--lab-text);
     }
 
-    [data-testid="stFormSubmitButton"] button {
+    :is([data-testid="stFormSubmitButton"], .st-key-open-approval-advisor) button {
         background: #a9c0ff;
         color: #152744;
     }
 
-    [data-testid="stFormSubmitButton"] button [data-testid="stMarkdownContainer"] {
+    :is([data-testid="stFormSubmitButton"], .st-key-open-approval-advisor) button [data-testid="stMarkdownContainer"] {
         color: inherit;
+    }
+
+    .st-key-paths-to-approval [data-testid="stButton"] button[kind="secondary"] {
+        background: var(--lab-subtle);
+        border-color: var(--lab-line);
+        color: var(--lab-text);
     }
 
     a, [role="tab"][aria-selected="true"], .st-key-result-risk [data-testid="stMetricValue"] {
@@ -445,6 +456,15 @@
 }
 
 @media (max-width: 40rem) {
+    .st-key-paths-to-approval [data-testid="stHorizontalBlock"] {
+        flex-direction: column;
+    }
+
+    .st-key-paths-to-approval [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+        width: 100%;
+        flex: 0 0 auto;
+    }
+
     .cluster-map--wide {
         display: none;
     }

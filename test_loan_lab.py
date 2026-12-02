@@ -8,6 +8,7 @@ from sklearn.metrics import brier_score_loss, confusion_matrix
 from sklearn.model_selection import train_test_split
 from streamlit.testing.v1 import AppTest
 
+from approval_advisor import ScenarioBounds, find_paths, loan_to_value
 from approval_tree import approval_tiers, approval_tree_html, diagram_positions
 from cluster_map import cluster_map_svg
 from loan_model import (
@@ -30,6 +31,65 @@ class LoanModelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.models = train_models()
+
+    def test_advisor_collateral_and_input_validation(self):
+        self.assertIsNone(loan_to_value(120_000, None))
+        self.assertAlmostEqual(loan_to_value(120_000, 150_000), 0.8)
+        with self.assertRaisesRegex(ValueError, "principal must be positive"):
+            loan_to_value(0, 150_000)
+        for collateral in (0, -1, float("inf"), float("nan")):
+            with self.subTest(collateral=collateral), self.assertRaisesRegex(ValueError, "positive collateral"):
+                loan_to_value(120_000, collateral)
+        original = DEMOS[0][1]
+        with self.assertRaisesRegex(ValueError, "principal floor"):
+            find_paths(self.models, original, ScenarioBounds(0, 36, original.liquid_savings, 10))
+        long_term = replace(original, term_months=72)
+        with self.assertRaisesRegex(ValueError, "at least as long"):
+            find_paths(self.models, long_term, ScenarioBounds(60_000, 60, original.liquid_savings, 10))
+        result = find_paths(self.models, long_term, ScenarioBounds(60_000, 84, original.liquid_savings, 40))
+        self.assertGreater(result.checked, 1)
+        self.assertTrue(all(72 <= r.scenario.application.term_months <= 84 for r in result.recommendations))
+
+    def test_advisor_paths_round_trip_through_assessment(self):
+        original = DEMOS[0][1]
+        self.assertEqual(assess(self.models, original).decision, "Denied")
+        bounds = ScenarioBounds(60_000, 60, original.liquid_savings, 10)
+        result = find_paths(self.models, original, bounds, 150_000)
+        self.assertGreater(result.approved, 3)
+        self.assertLess(result.approved, result.checked)
+        self.assertEqual([r.name for r in result.recommendations], ["Bank-first", "Customer-first", "Balanced"])
+        self.assertEqual(result, find_paths(self.models, original, bounds, 150_000))
+        candidates = {r.scenario.application for r in result.recommendations}
+        self.assertEqual(len(candidates), 3)
+        for recommendation in result.recommendations:
+            scenario = recommendation.scenario
+            candidate = scenario.application
+            with self.subTest(path=recommendation.name):
+                self.assertTrue(bounds.min_principal <= candidate.principal <= original.principal)
+                self.assertTrue(original.term_months <= candidate.term_months <= bounds.max_term_months)
+                self.assertTrue(bounds.min_utilization <= candidate.utilization_percent <= original.utilization_percent)
+                self.assertEqual(replace(
+                    candidate, principal=original.principal, term_months=original.term_months,
+                    utilization_percent=original.utilization_percent,
+                ), original)
+                assessment = assess(self.models, candidate)
+                self.assertEqual(assessment.decision, "Approved")
+                self.assertEqual(assessment.payment, scenario.payment)
+                self.assertEqual(assessment.features, scenario.features)
+                self.assertEqual(assessment.profile, scenario.profile)
+                self.assertAlmostEqual(assessment.risk, scenario.risk)
+                self.assertAlmostEqual(scenario.ltv, candidate.principal / 150_000)
+                self.assertTrue(0 <= scenario.bank_penalty <= 1)
+                self.assertTrue(0 <= scenario.effort <= 1)
+
+    def test_advisor_valid_tight_bounds_return_no_paths(self):
+        original = DEMOS[0][1]
+        result = find_paths(self.models, original, ScenarioBounds(
+            original.principal - 1, original.term_months, original.liquid_savings, original.utilization_percent,
+        ))
+        self.assertGreater(result.checked, 1)
+        self.assertEqual(result.approved, 0)
+        self.assertEqual(result.recommendations, ())
 
     def test_applicant_inputs_and_amortization(self):
         application = DEMOS[0][1]
@@ -243,6 +303,61 @@ class LoanModelTests(unittest.TestCase):
 
 
 class StreamlitTests(unittest.TestCase):
+    def test_denied_application_advisor_search_and_load(self):
+        app = AppTest.from_file(str(Path(__file__).with_name("app.py")), default_timeout=30).run()
+
+        def click(label):
+            next(button for button in app.button if button.label == label).click().run()
+            self.assertFalse(app.exception)
+
+        self.assertNotIn("Paths to Approval", [button.label for button in app.button])
+        click("12-month term")
+        click("Evaluate application")
+        self.assertEqual(app.warning[0].value, "Model prediction · Denied")
+        click("Paths to Approval")
+        app.radio(key="color_theme").set_value("Dark").run()
+        collateral = next(widget for widget in app.number_input if widget.label == "Collateral value (optional)")
+        collateral.set_value(0.0)
+        click("Find approval paths")
+        self.assertIn("positive collateral", app.error[0].value)
+        collateral = next(widget for widget in app.number_input if widget.label == "Collateral value (optional)")
+        collateral.set_value(None)
+        for checkbox in app.checkbox:
+            checkbox.uncheck()
+        click("Find approval paths")
+        self.assertTrue(any("No approved scenario" in item.value for item in app.info))
+        self.assertTrue(any(item.value == "Original LTV · Unavailable" for item in app.caption))
+        for checkbox in app.checkbox:
+            checkbox.check()
+        click("Find approval paths")
+        self.assertEqual([item.value for item in app.subheader if item.value in (
+            "Bank-first", "Customer-first", "Balanced",
+        )], ["Bank-first", "Customer-first", "Balanced"])
+        self.assertEqual(sum(button.label == "Load This Scenario" for button in app.button), 3)
+        collateral = next(widget for widget in app.number_input if widget.label == "Collateral value (optional)")
+        collateral.set_value(150_000.0)
+        click("Find approval paths")
+        self.assertTrue(any(item.value == "Original LTV · 80.00%" for item in app.caption))
+        result, original_ltv = app.session_state["advisor_search"]
+        self.assertAlmostEqual(original_ltv, 0.8)
+        chosen = result.recommendations[0].scenario.application
+        click("Load This Scenario")
+        self.assertEqual(app.session_state["evaluated_application"], chosen)
+        self.assertEqual(app.number_input(key="principal").value, chosen.principal)
+        self.assertEqual(app.number_input(key="term_months").value, chosen.term_months)
+        self.assertEqual(app.number_input(key="liquid_savings").value, chosen.liquid_savings)
+        self.assertEqual(app.number_input(key="utilization_percent").value, chosen.utilization_percent)
+        self.assertEqual(app.radio(key="color_theme").value, "Dark")
+        self.assertEqual(app.success[0].value, "Model prediction · Approved")
+        self.assertFalse(any(button.label in ("Paths to Approval", "Load This Scenario") for button in app.button))
+        rendered = " ".join(element.proto.body for element in app.get("html"))
+        self.assertIn("Outcome Approved. Reached.", rendered)
+        self.assertIn('class="cluster-map cluster-map--wide"', rendered)
+        click("12-month term")
+        click("Evaluate application")
+        click("Paths to Approval")
+        self.assertFalse(any(button.label == "Load This Scenario" for button in app.button))
+
     def test_presets_submission_evaluation_and_manual_validation(self):
         app = AppTest.from_file(str(Path(__file__).with_name("app.py")), default_timeout=30).run()
 
